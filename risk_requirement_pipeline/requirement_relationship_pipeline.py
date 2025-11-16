@@ -58,12 +58,12 @@ def get_requirements_by_risk_category(conn: sqlite3.Connection, risk_category: s
     return requirements
 
 
-def find_relationships_in_risk_group(
+def find_relationships_all_at_once(
     requirements: List[Dict[str, Any]],
     risk_category: str,
     llm: ChatGoogleGenerativeAI
 ) -> List[Dict[str, Any]]:
-    """Find groups of overlaps and contradictions within all requirements for a risk category"""
+    """Find groups of overlaps and contradictions by analyzing all requirements together"""
 
     if len(requirements) < 2:
         return []
@@ -95,17 +95,36 @@ ALL REQUIREMENTS FOR THIS RISK CATEGORY (grouped by document):
 
 TASK: Find GROUPS of requirements that have OVERLAPS or CONTRADICTIONS with each other.
 
+CRITICAL: You MUST actively search for CONTRADICTIONS. Do not be conservative - if requirements conflict in any way, mark them as CONTRADICTION.
+
+DEFINITIONS:
+- OVERLAP: Requirements that address the same regulatory obligation in a compatible/complementary way
+- CONTRADICTION: Requirements that give conflicting, incompatible, or mutually exclusive obligations
+
+EXAMPLES OF CONTRADICTIONS TO LOOK FOR:
+1. Different numeric thresholds for the same metric (e.g., "LCR must be at least 100%" vs "LCR must be at least 110%")
+2. Different timeframes for the same action (e.g., "report within 2 weeks" vs "report within 1 month")
+3. Conflicting permissions/prohibitions (e.g., "institutions may use liquid assets during stress" vs "institutions must not deplete liquid assets during stress")
+4. Different calculation methods for the same measure (e.g., "include off-balance sheet items" vs "exclude off-balance sheet items")
+5. Incompatible categorizations (e.g., "deposits with time restrictions go in 'Deposits'" vs "deposits with time restrictions go in 'Other Investments'")
+
+EXAMPLE OF A REAL CONTRADICTION:
+- Document A: "Deposits with time restrictions are recorded in 'Deposits' line item"
+- Document B: "Deposits with time restrictions are recorded in 'Other Investments' line item"
+→ This is a CONTRADICTION because the same asset type must be classified in different balance sheet categories
+
 IMPORTANT RULES:
 - Each group must contain requirements from DIFFERENT DOCUMENTS (never the same document)
-- OVERLAP: Requirements that address the same regulatory obligation, even if worded differently
-- CONTRADICTION: Requirements that give conflicting or incompatible obligations
+- Be AGGRESSIVE in identifying contradictions - if there's any conflict, incompatibility, or mutual exclusivity, mark it as CONTRADICTION
+- Do NOT mark things as OVERLAP just because they're related - check if they actually conflict
 - Group together ALL requirements that relate to the same underlying topic/issue
+- Be thorough - identify all meaningful relationships
 
 OUTPUT FORMAT - Return ONLY valid JSON array of groups:
 [
   {{
     "type": "OVERLAP" | "CONTRADICTION",
-    "description": "2-3 sentence explanation of the relationship",
+    "description": "2-3 sentence explanation of the relationship and why it's an overlap or contradiction",
     "requirement_ids": [2, 5, 8]  // Array of requirement numbers from the list above
   }}
 ]
@@ -135,11 +154,16 @@ Each group should represent one coherent relationship topic. Return empty array 
                         actual_req_ids.append(req_id_map[req_num])
 
                 if len(actual_req_ids) >= 2:  # Must have at least 2 requirements
-                    relationships.append({
-                        'type': group['type'],
-                        'description': group['description'],
-                        'requirement_ids': actual_req_ids
-                    })
+                    # Verify they're from different documents
+                    req_lookup = {req['id']: req for req in requirements}
+                    docs = set(req_lookup[req_id]['document_id'] for req_id in actual_req_ids if req_id in req_lookup)
+                    
+                    if len(docs) >= 2:  # Only keep if from different documents
+                        relationships.append({
+                            'type': group['type'],
+                            'description': group['description'],
+                            'requirement_ids': actual_req_ids
+                        })
 
         return relationships
 
@@ -157,8 +181,8 @@ def find_grouped_relationships(
 
     print(f"  📊 {len(requirements)} requirements from {len(set(req['document_id'] for req in requirements))} documents")
 
-    # Find relationships using grouped analysis
-    relationships = find_relationships_in_risk_group(requirements, risk_category, llm)
+    # Find relationships using all-at-once analysis
+    relationships = find_relationships_all_at_once(requirements, risk_category, llm)
 
     print(f"  ✓ Found {len(relationships)} relationship groups")
 
@@ -321,10 +345,10 @@ def find_all_relationships():
     # Initialize Gemini
     print("\n🤖 Initializing Gemini...")
     llm = ChatGoogleGenerativeAI(
-        model="gemini-2.5-flash-lite-preview-09-2025",
-        temperature=0.5
+        model="gemini-2.5-pro",
+        temperature=0.1
     )
-    print("  ✓ Gemini initialized (gemini-2.5-flash-lite-preview-09-2025)")
+    print("  ✓ Gemini initialized (gemini-2.5-pro)")
     
     # Connect to database
     conn = sqlite3.connect(str(DB_PATH))
