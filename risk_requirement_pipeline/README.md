@@ -149,7 +149,9 @@ python risk_requirement_pipeline/export_for_frontend.py
 ## Configuration
 
 Risk categories are defined in:
-`risk-graphrag-project/config/risk_categories.yaml`
+`risk_requirement_pipeline/config/risk_categories.yaml`
+
+**Note**: If this file doesn't exist, you'll need to create it with your risk category definitions. The file should contain a YAML structure with a `risk_categories` key mapping to risk category definitions.
 
 ## Environment Variables
 

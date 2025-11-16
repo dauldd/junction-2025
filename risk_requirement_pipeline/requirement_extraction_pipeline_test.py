@@ -25,7 +25,7 @@ load_dotenv()
 SCRIPT_DIR = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent
 DB_PATH = PROJECT_ROOT / "legal_documents.db"
-RISK_CATEGORIES_PATH = PROJECT_ROOT / "risk-graphrag-project" / "config" / "risk_categories.yaml"
+RISK_CATEGORIES_PATH = SCRIPT_DIR / "config" / "risk_categories.yaml"
 
 # Chunk configuration
 WINDOW_SIZE = 100  # pages per chunk
