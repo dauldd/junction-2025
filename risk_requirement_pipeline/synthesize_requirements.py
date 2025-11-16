@@ -107,4 +107,3 @@ Guidelines:
         print(f"  ⚠️  Error synthesizing requirements: {e}")
         print(f"      Keeping original {len(requirements)} requirements")
         return requirements
-
